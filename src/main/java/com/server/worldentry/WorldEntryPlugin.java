@@ -27,6 +27,10 @@ import java.util.UUID;
 public final class WorldEntryPlugin extends JavaPlugin implements Listener {
     private final Random random = new Random();
     private final java.util.Map<UUID, Location> lastLocations = new java.util.HashMap<>();
+    // Only players who have entered through /survivaljoin may have their
+    // survival position saved. This prevents the world's ordinary spawn
+    // from being mistaken for a player's first-entry location.
+    private final java.util.Set<UUID> initializedPlayers = new java.util.HashSet<>();
     private File locationsFile;
     private YamlConfiguration locations;
     private World survivalWorld;
@@ -85,8 +89,10 @@ public final class WorldEntryPlugin extends JavaPlugin implements Listener {
             sender.sendMessage("§cМир " + worldName + " не загружен.");
             return true;
         }
-        Location destination = lastLocations.get(target.getUniqueId());
-        if (destination != null && destination.getWorld() != null && destination.getWorld().equals(survivalWorld)) {
+        UUID playerId = target.getUniqueId();
+        Location destination = lastLocations.get(playerId);
+        if (initializedPlayers.contains(playerId) && destination != null
+                && destination.getWorld() != null && destination.getWorld().equals(survivalWorld)) {
             target.teleport(destination);
             sender.sendMessage("§aИгрок " + target.getName() + " возвращён на последнюю позицию.");
             return true;
@@ -97,7 +103,8 @@ public final class WorldEntryPlugin extends JavaPlugin implements Listener {
             return true;
         }
         target.teleport(spawn);
-        lastLocations.put(target.getUniqueId(), spawn.clone());
+        lastLocations.put(playerId, spawn.clone());
+        initializedPlayers.add(playerId);
         saveLocations();
         sender.sendMessage("§aИгрок " + target.getName() + " отправлен на случайную точку.");
         return true;
@@ -107,7 +114,8 @@ public final class WorldEntryPlugin extends JavaPlugin implements Listener {
     public void onTeleport(PlayerTeleportEvent event) {
         Location from = event.getFrom();
         Location to = event.getTo();
-        if (from.getWorld() != null && from.getWorld().equals(survivalWorld)
+        if (initializedPlayers.contains(event.getPlayer().getUniqueId())
+                && from.getWorld() != null && from.getWorld().equals(survivalWorld)
                 && (to == null || to.getWorld() == null || !to.getWorld().equals(survivalWorld))) {
             lastLocations.put(event.getPlayer().getUniqueId(), from.clone());
             saveLocations();
@@ -117,7 +125,8 @@ public final class WorldEntryPlugin extends JavaPlugin implements Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         Player player = event.getPlayer();
-        if (player.getWorld().equals(survivalWorld)) {
+        if (initializedPlayers.contains(player.getUniqueId())
+                && player.getWorld().equals(survivalWorld)) {
             lastLocations.put(player.getUniqueId(), player.getLocation().clone());
             saveLocations();
         }
@@ -126,7 +135,8 @@ public final class WorldEntryPlugin extends JavaPlugin implements Listener {
     private void saveOnlinePlayers() {
         if (survivalWorld == null) return;
         for (Player player : Bukkit.getOnlinePlayers()) {
-            if (player.getWorld().equals(survivalWorld)) {
+            if (initializedPlayers.contains(player.getUniqueId())
+                    && player.getWorld().equals(survivalWorld)) {
                 lastLocations.put(player.getUniqueId(), player.getLocation().clone());
             }
         }
@@ -177,6 +187,7 @@ public final class WorldEntryPlugin extends JavaPlugin implements Listener {
                         locations.getDouble(path + "x"), locations.getDouble(path + "y"), locations.getDouble(path + "z"),
                         (float) locations.getDouble(path + "yaw"), (float) locations.getDouble(path + "pitch"));
                 lastLocations.put(uuid, location);
+                initializedPlayers.add(uuid);
             } catch (IllegalArgumentException ignored) {
                 getLogger().warning("Invalid UUID in locations.yml: " + key);
             }
