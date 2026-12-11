@@ -1,0 +1,15 @@
+name: WorldEntry
+version: 1.0.3
+main: com.server.worldentry.WorldEntryPlugin
+api-version: '1.21'
+author: Server Team
+description: Random first survival spawn and saved return locations.
+commands:
+  survivaljoin:
+    description: Teleports a player to their survival entry location.
+    usage: /survivaljoin <player>
+    permission: worldentry.join
+permissions:
+  worldentry.join:
+    description: Allows use of survivaljoin.
+    default: op
