@@ -4,7 +4,7 @@
   <modelVersion>4.0.0</modelVersion>
   <groupId>com.server</groupId>
   <artifactId>worldentry</artifactId>
-  <version>1.0.3</version>
+  <version>1.0.4</version>
   <name>WorldEntry</name>
   <properties>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -15,12 +15,22 @@
       <id>papermc</id>
       <url>https://repo.papermc.io/repository/maven-public/</url>
     </repository>
+    <repository>
+      <id>essentialsx</id>
+      <url>https://repo.essentialsx.net/releases/</url>
+    </repository>
   </repositories>
   <dependencies>
     <dependency>
       <groupId>io.papermc.paper</groupId>
       <artifactId>paper-api</artifactId>
       <version>26.4.build.61-alpha</version>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>net.essentialsx</groupId>
+      <artifactId>EssentialsX</artifactId>
+      <version>2.22.0</version>
       <scope>provided</scope>
     </dependency>
   </dependencies>
