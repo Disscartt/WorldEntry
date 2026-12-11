@@ -11,6 +11,9 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
+import org.bukkit.event.player.PlayerRespawnEvent;
+import com.earth2me.essentials.Essentials;
+import com.earth2me.essentials.User;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -34,6 +37,7 @@ public final class WorldEntryPlugin extends JavaPlugin implements Listener {
     private File locationsFile;
     private YamlConfiguration locations;
     private World survivalWorld;
+    private Essentials essentials;
     private String worldName;
     private int attempts;
     private int borderMargin;
@@ -46,6 +50,13 @@ public final class WorldEntryPlugin extends JavaPlugin implements Listener {
         attempts = Math.max(1, getConfig().getInt("spawn.attempts", 100));
         borderMargin = Math.max(0, getConfig().getInt("spawn.border-margin", 32));
         survivalWorld = Bukkit.getWorld(worldName);
+        org.bukkit.plugin.Plugin essentialsPlugin = Bukkit.getPluginManager().getPlugin("Essentials");
+        if (essentialsPlugin instanceof Essentials) {
+            essentials = (Essentials) essentialsPlugin;
+            getLogger().info("EssentialsX integration enabled.");
+        } else {
+            getLogger().warning("EssentialsX was not found. Death-home handling will be unavailable.");
+        }
         if (survivalWorld == null) {
             getLogger().severe("World '" + worldName + "' is not loaded. Plugin will remain enabled, but portal joins will fail until it is loaded.");
         }
@@ -118,6 +129,57 @@ public final class WorldEntryPlugin extends JavaPlugin implements Listener {
                 && from.getWorld() != null && from.getWorld().equals(survivalWorld)
                 && (to == null || to.getWorld() == null || !to.getWorld().equals(survivalWorld))) {
             lastLocations.put(event.getPlayer().getUniqueId(), from.clone());
+            saveLocations();
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onRespawn(PlayerRespawnEvent event) {
+        Player player = event.getPlayer();
+        if (survivalWorld == null || !player.getWorld().equals(survivalWorld)) return;
+
+        UUID playerId = player.getUniqueId();
+        Location home = null;
+        if (essentials != null) {
+            try {
+                User user = essentials.getUser(player);
+                if (user != null && user.hasHome("home")) {
+                    home = user.getHome("home");
+                }
+            } catch (Exception exception) {
+                getLogger().warning("Could not read default home for " + player.getName() + ": " + exception.getMessage());
+            }
+        }
+
+        if (home != null && home.getWorld() != null) {
+            event.setRespawnLocation(home);
+            if (home.getWorld().equals(survivalWorld)) {
+                lastLocations.put(playerId, home.clone());
+                initializedPlayers.add(playerId);
+                saveLocations();
+            } else {
+                clearSavedLocation(playerId);
+            }
+            player.sendMessage("§aПосле смерти ты возродишься у своего основного дома.");
+            return;
+        }
+
+        World lobby = Bukkit.getWorld("lobby");
+        if (lobby != null) {
+            event.setRespawnLocation(lobby.getSpawnLocation());
+            clearSavedLocation(playerId);
+            player.sendMessage("§eУ тебя нет основного дома. Ты возродился в лобби.");
+        } else {
+            getLogger().warning("Lobby world is not loaded; cannot send " + player.getName() + " there after death.");
+            clearSavedLocation(playerId);
+        }
+    }
+
+    private void clearSavedLocation(UUID playerId) {
+        lastLocations.remove(playerId);
+        initializedPlayers.remove(playerId);
+        if (locations != null) {
+            locations.set("players." + playerId, null);
             saveLocations();
         }
     }
